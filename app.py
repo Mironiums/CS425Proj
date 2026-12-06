@@ -1,3 +1,4 @@
+#! /bin/python3
 """
 CS 425 Class Project - Phase III: Airline Flight Booking Application
 Group 2: Miron Denisenko, Hesham Ghiasuddin, Paul Mosincat
@@ -20,6 +21,7 @@ Run:     python3 app.py
 import calendar
 import datetime
 from decimal import Decimal, InvalidOperation
+#from random import randint
 
 import psycopg2
 
@@ -31,8 +33,8 @@ DB_SETTINGS = {
     "dbname": "airline",
     "host": "localhost",
     "port": 5432,
-    "user": None,       # None = your computer's username (Postgres.app / Homebrew default)
-    "password": None,   # put your password here if your PostgreSQL user has one
+    "user": "app",       # None = your computer's username (Postgres.app / Homebrew default)
+    "password": '123',   # put your password here if your PostgreSQL user has one
 }
 
 # Search rules (see README for why)
@@ -55,22 +57,17 @@ def query(sql, params=None):
 
 
 def query_one(sql, params=None):
-    """Run a SELECT (or INSERT ... RETURNING) and return the first row, or None."""
     with conn.cursor() as cur:
         cur.execute(sql, params)
         return cur.fetchone()
 
 
 def execute(sql, params=None):
-    """Run an INSERT / UPDATE / DELETE and return how many rows it changed."""
     with conn.cursor() as cur:
         cur.execute(sql, params)
         return cur.rowcount
 
 
-# When the database rejects a change because of one of our constraints,
-# show a friendly message instead of the raw error. Keys are constraint
-# names from schema.sql.
 FRIENDLY_ERRORS = {
     "customer_pk": "An account with that email already exists.",
     "customer_email_check": "That doesn't look like an email address.",
@@ -86,13 +83,7 @@ FRIENDLY_ERRORS = {
 
 
 def run_action(action, *args):
-    """Run one menu action as one transaction.
 
-    If the action finishes, everything it changed is saved (commit).
-    If the database reports an error, everything is undone (rollback)
-    and a friendly message is shown. Returns whatever the action returns,
-    or None if it failed.
-    """
     try:
         result = action(*args)
         conn.commit()
@@ -214,7 +205,7 @@ def menu(title, options):
     print("-" * len(title))
     for number, label in enumerate(options, 1):
         print(f"  {number}. {label}")
-    return ask_int("Choose", 1, len(options))
+    return ask_int("", 1, len(options))
 
 
 def print_table(headers, rows):
@@ -333,10 +324,14 @@ def add_address(email):
     state = ask("State (Enter to skip)", required=False)
     zip_code = ask("Zip code (Enter to skip)", required=False)
     country = ask("Country", "United States")
+
     new_id = query_one("""
-        insert into Address (Customer_email, Street, City, State, Zip, Country)
-        values (%s, %s, %s, %s, %s, %s)
-        returning Address_ID""", (email, street, city, state, zip_code, country))[0]
+        INSERT INTO Address
+            (Customer_email, Street, City, State, Zip, Country)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING Address_ID
+    """, (email, street, city, state, zip_code, country))[0]
+
     print(f"\n  Address {new_id} added.")
 
 
@@ -871,17 +866,13 @@ def customer_menu(email):
 
 def main():
     global conn
-    try:
-        conn = psycopg2.connect(**DB_SETTINGS)
-    except psycopg2.Error as error:
-        print("Could not connect to the database:")
-        print("  " + str(error).strip())
-        print("Check DB_SETTINGS at the top of app.py, and that you ran schema.sql.")
-        return
 
-    print("=" * 44)
-    print("  Airline Flight Booking - CS 425 Group 2")
-    print("=" * 44)
+    conn = psycopg2.connect(**DB_SETTINGS)
+
+
+    print("\n")
+    print("  Airline Flight Booking  ")
+    print("\n")
     try:
         while True:
             choice = menu("Welcome", ["Log in", "Register (create an account)", "Exit"])
@@ -897,7 +888,6 @@ def main():
         print()
     finally:
         conn.close()
-    print("Goodbye!")
 
 
 if __name__ == "__main__":

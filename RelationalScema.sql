@@ -22,7 +22,7 @@ CREATE TABLE Customer (
 );
 
 CREATE TABLE Address (
-    Address_ID       int,
+    Address_ID       int GENERATED ALWAYS AS IDENTITY,
     Customer_email   varchar(254) not null,
     Street           varchar(200) not null,
     City             varchar(100) not null,
@@ -58,13 +58,11 @@ CREATE TABLE Flight (
     Economy_capacity       int not null,
     primary key (Airline_code, Flight_number, Flight_date),
     foreign key (Airline_code) references Airline,
-    foreign key (Departure_airport) references Airport,
-    foreign key (Destination_airport) references Airport,
     check (Departure_airport <> Destination_airport)
 );
 
 CREATE TABLE Booking (
-    Booking_ID       int,
+    Booking_ID       int GENERATED ALWAYS AS IDENTITY,
     Customer_email   varchar(254) not null,
     primary key (Booking_ID),
     foreign key (Customer_email) references Customer
@@ -78,9 +76,48 @@ CREATE TABLE Booking_Flight (
     Seat_class      varchar(7) not null,
     Card_number     varchar(19) not null,
     primary key (Booking_ID, Airline_code, Flight_number, Flight_date),
-    foreign key (Booking_ID) references Booking,
+    FOREIGN KEY (Booking_ID)
+    REFERENCES Booking(Booking_ID)
+    ON DELETE CASCADE,
     foreign key (Airline_code, Flight_number, Flight_date)
         references Flight (Airline_code, Flight_number, Flight_date),
     foreign key (Card_number) references Credit_Card,
     check (Seat_class in ('First', 'Economy'))
 );
+CREATE OR REPLACE VIEW Flight_Seats AS
+SELECT
+    f.*,
+
+    -- Полная дата и время вылета
+    f.Flight_date + f.Departure_time AS departure_ts,
+
+    -- Полная дата и время прилёта
+    -- Если прилёт по часам раньше вылета, значит рейс ночной
+    f.Flight_date + f.Arrival_time
+        + CASE
+            WHEN f.Arrival_time < f.Departure_time
+            THEN INTERVAL '1 day'
+            ELSE INTERVAL '0 day'
+          END AS arrival_ts,
+
+    -- Свободные места Economy
+    f.Economy_capacity - (
+        SELECT COUNT(*)
+        FROM Booking_Flight bf
+        WHERE bf.Airline_code = f.Airline_code
+          AND bf.Flight_number = f.Flight_number
+          AND bf.Flight_date = f.Flight_date
+          AND bf.Seat_class = 'Economy'
+    ) AS economy_seats_left,
+
+    -- Свободные места First
+    f.First_class_capacity - (
+        SELECT COUNT(*)
+        FROM Booking_Flight bf
+        WHERE bf.Airline_code = f.Airline_code
+          AND bf.Flight_number = f.Flight_number
+          AND bf.Flight_date = f.Flight_date
+          AND bf.Seat_class = 'First'
+    ) AS first_seats_left
+
+FROM Flight f;
